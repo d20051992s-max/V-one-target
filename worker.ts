@@ -447,7 +447,7 @@ async function handleAdmin(req: Request, env: Env, s: Session, path: string): Pr
     requireAdmin(s, ["owner"]);
     const origin = new URL(req.url).origin;
     const r: Record<string, boolean> = {};
-    const call = async (n: string, p: unknown) => { try { await tg(env, n, p); r[n] = true; } catch { r[n] = false; } };
+    const call = async (n: string, p: unknown) => { try { r[n] = ((await tg(env, n, p)) as any).ok === true; } catch { r[n] = false; } };
     await call("setMyDescription", { description: BOT_DESCRIPTION });
     await call("setMyShortDescription", { short_description: BOT_SHORT });
     await call("setMyCommands", { commands: [{ command: "start", description: "Создать рекламу" }] });
@@ -525,8 +525,15 @@ async function botWebhook(req: Request, env: Env): Promise<Response> {
     else await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "Админ-панель V-ONE TARGET", reply_markup: { inline_keyboard: [[{ text: "Открыть админку", web_app: { url: origin + "/admin.html" } }]] } });
   } else if (msg?.text?.startsWith("/start")) {
     const kb = { inline_keyboard: [[{ text: "🎯 Создать рекламу", web_app: { url: origin } }], [{ text: "📊 Мои заказы", web_app: { url: origin + "/?tab=orders" } }]] };
-    try { await tg(env, "sendPhoto", { chat_id: msg.chat.id, photo: origin + "/logo.jpg", caption: START_TEXT, reply_markup: kb }); }
-    catch { await tg(env, "sendMessage", { chat_id: msg.chat.id, text: START_TEXT, reply_markup: kb }); }
+    let ok = false;
+    try {
+      const bin = atob(ASSETS["/logo.jpg"][0]); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const fd = new FormData(); fd.append("chat_id", String(msg.chat.id)); fd.append("caption", START_TEXT); fd.append("reply_markup", JSON.stringify(kb));
+      fd.append("photo", new Blob([u8], { type: "image/jpeg" }), "logo.jpg");
+      const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: fd });
+      ok = ((await r.json()) as any).ok === true;
+    } catch {}
+    if (!ok) await tg(env, "sendMessage", { chat_id: msg.chat.id, text: START_TEXT, reply_markup: kb });
   } else if (msg) await notifyUser(env, msg.chat.id, "Нажмите /start, чтобы открыть конструктор рекламы.");
   return json({ ok: true });
 }
