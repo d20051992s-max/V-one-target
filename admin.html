@@ -1,0 +1,16 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>V-ONE TARGET · Админ</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/app.css"><script src="https://telegram.org/js/telegram-web-app.js"></script></head>
+<body><header><div class="logo">V-ONE <b>TARGET</b> · админка</div></header><main id="v" style="max-width:760px"></main>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();const V=document.getElementById('v');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(p,o={}){const r=await fetch('/api/admin'+p,{...o,headers:{'content-type':'application/json',authorization:'tma '+(tg?.initData||'')},body:o.body?JSON.stringify(o.body):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'error');return d}
+const NEXT={paid:[],in_review:['approved','rejected'],approved:['launching','active','rejected'],launching:['active','failed'],active:['paused','completed'],paused:['active','completed'],failed:['in_review','refunded'],rejected:['refunded']};
+async function load(){try{const [st,{orders},{platforms}]=await Promise.all([api('/stats'),api('/orders'),api('/platforms')]);
+ V.innerHTML=`<div class="card sum"><div><span>Заказов</span><b>${st.orders}</b></div><div><span>Оборот</span><b>${st.turnover}</b></div><div><span>Комиссия</span><b>${st.commission}</b></div></div>
+ <h2>Площадки</h2>${platforms.map(p=>`<div class="card"><b>${esc(p.title)}</b> <span class="pill">${p.enabled?'включена':'выключена'}</span><div class="row"><div><label>Комиссия, %</label><input id="c-${p.code}" type="number" value="${p.commission_pct}"></div><div><label>Мин. бюджет/день</label><input id="m-${p.code}" type="number" value="${p.min_daily_budget}"></div></div><button class="btn ghost" data-sv="${p.code}" data-en="${p.enabled?0:1}">${p.enabled?'Выключить':'Включить'} и сохранить</button></div>`).join('')}
+ <h2>Заказы</h2>${orders.map(o=>`<div class="card"><b>№${o.id} · ${esc(o.platform)}</b> <span class="pill">${esc(o.status)}</span><div class="mut">${esc(o.username?'@'+o.username:o.tg_id)} · ${o.total_price} ${o.currency}</div><div class="row" style="margin-top:8px">${(NEXT[o.status]||[]).map(s=>`<button class="btn ghost" data-o="${o.id}" data-s="${s}">${s}</button>`).join('')}</div></div>`).join('')||'<p class="sub">Заказов нет</p>'}`;
+ V.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const c=b.dataset.sv;await api('/platforms',{method:'POST',body:{code:c,enabled:b.dataset.en==='1',commission_pct:+document.getElementById('c-'+c).value,min_daily_budget:+document.getElementById('m-'+c).value}});load()});
+ V.querySelectorAll('[data-o]').forEach(b=>b.onclick=async()=>{const body={status:b.dataset.s};if(b.dataset.s==='active'){const id=prompt('ID кампании на площадке (из кабинета площадки):');if(!id)return;body.external_campaign_id=id}try{await api(`/orders/${b.dataset.o}/status`,{method:'POST',body});load()}catch(e){alert(e.message)}});
+}catch(e){V.innerHTML=`<p class="err">${e.message==='forbidden'?'Нет доступа':'Откройте через Telegram-бота'}</p>`}}
+load();
+</script></body></html>

@@ -1,0 +1,66 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>V-ONE TARGET</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/app.css"><script src="https://telegram.org/js/telegram-web-app.js"></script></head>
+<body><header><div class="logo">V-ONE <b>TARGET</b></div></header><main id="v"></main>
+<nav><button data-t="new" aria-current="page">Создать</button><button data-t="orders">Заказы</button><button data-t="help">Поддержка</button></nav>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const $=s=>document.querySelector(s),V=$('#v');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(p,o={}){const r=await fetch('/api'+p,{...o,headers:{'content-type':'application/json',authorization:'tma '+(tg?.initData||'')},body:o.body?JSON.stringify(o.body):undefined});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'error');return d}
+const ERR={unauthorized:'Откройте приложение через Telegram-бота.',platform_unavailable:'Эта площадка пока недоступна.',daily_budget_below_minimum:'Дневной бюджет ниже минимального.',bad_url:'Проверьте ссылку: нужен адрес вида https://…',bad_input:'Проверьте заполнение полей.',payment_provider_not_configured:'Оплата ещё не подключена. Заказ сохранён как черновик.',rate_limited:'Слишком много запросов. Подождите минуту.',bad_age_range:'Возраст: от 18 до 65 лет.'};
+const em=e=>ERR[e.message]||'Не получилось. Попробуйте ещё раз.';
+const OBJ=[['traffic','Переходы по ссылке'],['website_visits','Посещения сайта'],['subscribers','Подписки'],['reach','Охват'],['engagement','Вовлечённость']];
+const ST={draft:'Черновик',awaiting_payment:'Ждёт оплаты',paid:'Оплачен',in_review:'На проверке',approved:'Одобрен',launching:'Запускается',active:'Идёт показ',paused:'Пауза',completed:'Завершён',rejected:'Отклонён',failed:'Ошибка',refunded:'Возврат'};
+let S={step:0,platforms:[],o:{platform:'',objective:'',geo:{country:'',region:'',city:'',radius_km:null},audience:{age_min:18,age_max:45,language:'',interests:[]},daily_budget:10,days:7,creative:{headline:'',text:'',link:'',image_url:''}},quote:null,err:''};
+const STEPS=['Площадка','География','Аудитория','Цель','Бюджет','Объявление','Проверка'];
+const bar=()=>`<div class="steps">${STEPS.map((_,i)=>`<i class="${i<=S.step?'on':''}"></i>`).join('')}</div>`;
+const nav=(back=true,next='Далее')=>`<button class="btn" id="nx">${next}</button>${back&&S.step?'<button class="btn ghost" id="bk">Назад</button>':''}`;
+const go=d=>{S.step+=d;S.err='';render()};
+function wire(valid){const n=$('#nx'),b=$('#bk');if(n)n.onclick=()=>{const e=valid?valid():'';if(e){S.err=e;render()}else if(S.step===6)submit();else go(1)};if(b)b.onclick=()=>go(-1)}
+function bind(id,fn){const el=$('#'+id);if(el)el.oninput=()=>fn(el.value)}
+async function wizard(){
+ if(!S.platforms.length){try{S.platforms=(await api('/platforms')).platforms}catch(e){V.innerHTML=`<p class="err">${em(e)}</p>`;return}}
+ const o=S.o;let h=bar()+`<h2>${STEPS[S.step]}</h2>`,valid;
+ if(S.step===0){h+='<p class="sub">Где показывать рекламу</p>';
+  h+=S.platforms.length?S.platforms.map(p=>`<button class="opt" data-p="${p.code}" aria-pressed="${o.platform===p.code}">${esc(p.title)}<span class="mut">от ${p.min_daily_budget} ${p.currency}/день</span></button>`).join(''):'<p class="mut">Площадки пока не включены администратором.</p>';
+  valid=()=>o.platform?'':'Выберите площадку'}
+ if(S.step===1){h+=`<p class="sub">Укажите только то, что поддерживает выбранная площадка</p><label>Страна</label><input id="c" value="${esc(o.geo.country)}"><label>Область / регион</label><input id="r" value="${esc(o.geo.region)}"><label>Город</label><input id="ci" value="${esc(o.geo.city)}"><label>Радиус, км (если есть город)</label><input id="rd" type="number" min="1" max="80" value="${o.geo.radius_km??''}">`;
+  valid=()=>o.geo.country.trim()?'':'Укажите страну'}
+ if(S.step===2){h+=`<div class="row"><div><label>Возраст от</label><input id="a1" type="number" min="18" max="65" value="${o.audience.age_min}"></div><div><label>до</label><input id="a2" type="number" min="18" max="65" value="${o.audience.age_max}"></div></div><label>Язык (например ru)</label><input id="lg" value="${esc(o.audience.language)}"><label>Интересы через запятую</label><input id="in" value="${esc(o.audience.interests.join(', '))}">`;
+  valid=()=>o.audience.age_min>=18&&o.audience.age_max<=65&&o.audience.age_min<=o.audience.age_max?'':'Возраст: от 18 до 65 лет'}
+ if(S.step===3){h+=OBJ.map(([k,t])=>`<button class="opt" data-o="${k}" aria-pressed="${o.objective===k}">${t}</button>`).join('');valid=()=>o.objective?'':'Выберите цель'}
+ if(S.step===4){h+=`<div class="row"><div><label>Бюджет в день</label><input id="db" type="number" min="1" value="${o.daily_budget}"></div><div><label>Дней</label><input id="dy" type="number" min="1" max="90" value="${o.days}"></div></div><div class="card sum" id="q"><span class="mut">Расчёт…</span></div>`;valid=()=>S.quote?'':'Проверьте бюджет'}
+ if(S.step===5){const c=o.creative;h+=`<label>Заголовок</label><input id="h" maxlength="80" value="${esc(c.headline)}"><label>Текст</label><textarea id="t" rows="4" maxlength="500">${esc(c.text)}</textarea><label>Ссылка</label><input id="l" type="url" placeholder="https://" value="${esc(c.link)}"><label>Ссылка на изображение (необязательно)</label><input id="im" type="url" value="${esc(c.image_url)}"><label>Предпросмотр</label>${preview()}`;
+  valid=()=>c.headline.trim()&&c.text.trim()&&/^https?:\/\//.test(c.link)?'':'Заполните заголовок, текст и ссылку'}
+ if(S.step===6){h+=preview()+`<div class="card sum" style="margin-top:12px">${sum()}</div>`}
+ V.innerHTML=h+(S.err?`<p class="err">${esc(S.err)}</p>`:'')+nav(true,S.step===6?'Оформить заказ':'Далее');wire(valid);
+ V.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{o.platform=b.dataset.p;render()});
+ V.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{o.objective=b.dataset.o;render()});
+ bind('c',v=>o.geo.country=v);bind('r',v=>o.geo.region=v);bind('ci',v=>o.geo.city=v);bind('rd',v=>o.geo.radius_km=v?+v:null);
+ bind('a1',v=>o.audience.age_min=+v);bind('a2',v=>o.audience.age_max=+v);bind('lg',v=>o.audience.language=v);bind('in',v=>o.audience.interests=v.split(',').map(s=>s.trim()).filter(Boolean));
+ bind('h',v=>{o.creative.headline=v;pv()});bind('t',v=>{o.creative.text=v;pv()});bind('l',v=>o.creative.link=v);bind('im',v=>{o.creative.image_url=v;pv()});
+ if(S.step===4){const upd=async()=>{try{S.quote=await api('/quote',{method:'POST',body:{platform:o.platform,daily_budget:o.daily_budget,days:o.days}});$('#q').innerHTML=sum(true)}catch(e){S.quote=null;$('#q').innerHTML=`<span class="err">${em(e)}</span>`}};
+  bind('db',v=>{o.daily_budget=+v;upd()});bind('dy',v=>{o.days=+v;upd()});upd()}
+}
+const preview=()=>{const c=S.o.creative;return`<div class="ad" id="pv">${c.image_url?`<img src="${esc(c.image_url)}" alt="">`:''}<div><b>${esc(c.headline)||'Заголовок'}</b><span>${esc(c.text)||'Текст объявления'}</span><br><small>${esc(c.link)}</small></div></div>`};
+const pv=()=>{const e=$('#pv');if(e)e.outerHTML=preview()};
+const sum=(only)=>{const q=S.quote;if(!q)return'';const cur=q.currency;return`<div><span>Рекламный бюджет</span><span>${q.adBudget} ${cur}</span></div><div><span class="mut">Комиссия сервиса</span><span>${q.commission} ${cur}</span></div><div class="t"><span>Итого</span><span>${q.total} ${cur}</span></div>`};
+async function submit(){const b=$('#nx');b.disabled=true;const o=S.o,a=o.audience;
+ try{const r=await api('/orders',{method:'POST',body:{platform:o.platform,objective:o.objective,geo:{...o.geo,radius_km:o.geo.city?o.geo.radius_km:null},audience:a,daily_budget:o.daily_budget,days:o.days,creative:{...o.creative,image_url:o.creative.image_url||null}}});
+  try{const p=await api(`/orders/${r.id}/pay`,{method:'POST'});tg?.openLink?tg.openLink(p.payment_url):location.href=p.payment_url}
+  catch(e){V.innerHTML=`<h2>Заказ №${r.id} сохранён</h2><p class="sub">${em(e)}</p><button class="btn" onclick="tab('orders')">К моим заказам</button>`;S.step=0;return}
+ }catch(e){S.err=em(e);b.disabled=false;render()}}
+async function orders(){V.innerHTML='<h2>Мои заказы</h2><p class="mut">Загрузка…</p>';
+ try{const {orders}=await api('/orders');V.innerHTML='<h2>Мои заказы</h2>'+(orders.length?orders.map(o=>`<div class="card"><div class="row" style="align-items:center"><b>№${o.id} · ${esc(o.platform)}</b><span class="pill" style="flex:0">${ST[o.status]||o.status}</span></div><div class="mut" style="margin:6px 0">${o.total_price} ${o.currency} · ${o.days} дн. · комиссия ${o.commission}</div><button class="btn ghost" data-r="${o.id}">Повторить заказ</button>${['draft','awaiting_payment'].includes(o.status)?`<button class="btn" data-pay="${o.id}">Оплатить</button>`:''}</div>`).join(''):'<p class="sub">Заказов пока нет. Создайте первую рекламу.</p>');
+  V.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{await api(`/orders/${b.dataset.r}/repeat`,{method:'POST'});orders()});
+  V.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{try{const p=await api(`/orders/${b.dataset.pay}/pay`,{method:'POST'});tg?.openLink?tg.openLink(p.payment_url):location.href=p.payment_url}catch(e){alert(em(e))}});
+ }catch(e){V.innerHTML=`<p class="err">${em(e)}</p>`}}
+function help(){V.innerHTML=`<h2>Поддержка</h2><p class="sub">Опишите вопрос — ответим в Telegram.</p><label>Тема</label><input id="s" maxlength="120"><label>Сообщение</label><textarea id="m" rows="5" maxlength="2000"></textarea><div id="hm"></div><button class="btn" id="sd">Отправить</button>`;
+ $('#sd').onclick=async()=>{try{await api('/tickets',{method:'POST',body:{subject:$('#s').value,body:$('#m').value}});$('#hm').innerHTML='<p class="ok">Обращение отправлено</p>'}catch(e){$('#hm').innerHTML=`<p class="err">${em(e)}</p>`}}}
+function render(){S.tab==='orders'?orders():S.tab==='help'?help():wizard()}
+function tab(t){S.tab=t;document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.t===t));if(t==='new')S.step=0;render()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+if(new URLSearchParams(location.search).get('paid'))tab('orders');else tab('new');
+</script></body></html>
