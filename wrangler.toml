@@ -8,4 +8,5 @@ database_name = "v-one-target-db"
 database_id = "1618169f-6fd6-4895-b0e7-9b5cf9f87f65"
 
 [vars]
-PAYMENT_PROVIDER = ""
+# Сколько Telegram Stars берём за 1 USD (за звезду Telegram выплачивает примерно 0.013 USD; проверьте актуальный курс)
+STARS_PER_USD = "77"
